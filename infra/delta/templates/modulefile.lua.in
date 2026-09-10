@@ -1,0 +1,108 @@
+-- LLMFlux Module for HPC Systems
+-- Batch LLM Processing with SLURM Integration
+--
+-- Self-contained per-version conda env under the LLMHub root. The host env
+-- provides the llmflux CLI plus a general-purpose Python/Jupyter stack; the
+-- inference backends (Ollama, vLLM) run INSIDE the versioned Apptainer
+-- container. No host CUDA/libfabric is loaded: GPU work happens in the
+-- container, and host-side llmflux is pure-Python job orchestration. This makes
+-- the module OS-image agnostic (loads cleanly on RH9.4 and RH9.6).
+
+local name = "llmflux"
+local version = "@VERSION@"
+local host_env = "@HOST_ENV@"
+local containers_dir = "@CONTAINERS_DIR@"
+
+help([[
+LLMFlux: Large Language Model Batch Processing Framework for HPC
+
+A streamlined solution for running Large Language Models (LLMs) in batch mode
+on HPC systems with SLURM integration. Uses OpenAI-compatible API format. The
+inference backends (Ollama, vLLM) run inside a versioned Apptainer container.
+
+Getting Started:
+  1. Load this module (puts the llmflux CLI on your PATH):
+     module load llmflux
+
+  2. Verify installation:
+     llmflux --version
+     llmflux show-models
+
+Usage:
+  llmflux --help
+  llmflux run --help
+
+Custom Models (v0.1.4+):
+  llmflux run --custom-config-path my-models.yaml --model MyModel ...
+  See: https://github.com/Center-for-AI-Innovation/LLMFlux/blob/main/docs/MODELS.md
+
+Environment:
+  LLMFLUX_CONTAINERS_DIR points at the versioned, admin-managed container
+  directory for this module. Change or unset only to manage the container
+  yourself. The full conda env is also available via `conda activate base`
+  (Jupyter, scientific Python, nvitop, setup-kernel).
+
+Documentation:
+  https://github.com/Center-for-AI-Innovation/LLMFlux
+]])
+
+whatis("Name: " .. name)
+whatis("Version: " .. version)
+whatis("Category: machine learning, llm, batch-processing")
+whatis("Description: LLMFlux - LLM batch processing framework for HPC with SLURM integration")
+whatis("URL: https://github.com/Center-for-AI-Innovation/LLMFlux")
+
+-- Self-contained python env; mutually-exclude the other python-stack modules.
+family("python")
+
+-- Verify the host environment exists
+if not isDir(host_env) then
+    LmodError("LLMFlux host environment not found at: " .. host_env)
+end
+
+-- Expose the llmflux CLI directly, and enable `conda activate` for the full env.
+prepend_path("PATH", pathJoin(host_env, "bin"))
+if (mode() == "load") then
+    source_sh("bash", pathJoin(host_env, "etc/profile.d/conda.sh"))
+end
+
+-- Python optimization for HPC
+setenv("PYTHONNOUSERSITE", "1")
+setenv("PYTHONUNBUFFERED", "1")
+setenv("LLMFLUX_CONTAINERS_DIR", containers_dir)
+
+-- Module conflicts
+conflict("python", "anaconda", "miniconda", "miniforge")
+conflict("llmhub") -- prevent loading legacy llmhub module
+
+-- Activation message
+if (mode() == "load") then
+    LmodMessage([[
+=====================================================
+LLMFlux @VERSION@
+=====================================================
+
+The llmflux CLI is now on your PATH.
+
+Verify:
+  llmflux --version
+  llmflux show-models
+
+LLMFLUX_CONTAINERS_DIR is set to the versioned, admin-managed container directory.
+Change or unset only if you want to manage the runtime container yourself.
+
+Environment Includes:
+  - LLMFlux SDK and CLI tools (llmflux)
+  - Inference backends (Ollama, vLLM) run inside the Apptainer container
+  - Full conda env via `conda activate base`: Jupyter, scientific Python
+    (numpy/scipy/pandas/scikit-learn/matplotlib), nvitop, setup-kernel
+
+Quick Start - Batch LLM Processing:
+
+  1. Create a JSONL input file (prompts.jsonl) in OpenAI batch format.
+
+  2. Run via CLI (substitute your account and partition):
+     llmflux run --model Llama-3.2-3B-Instruct --input prompts.jsonl --output results.json --account YOUR_ACCOUNT --partition YOUR_PARTITION
+=====================================================
+]])
+end
