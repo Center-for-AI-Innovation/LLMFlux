@@ -133,6 +133,15 @@ ENV_DIR="${LFD_ENVS}/${VERSION}"
 CONT_DIR="${LFD_CONTAINERS}/${VERSION}"
 CONT_IMG="${CONT_DIR}/${LFD_CONTAINER_IMAGE}"
 
+# `--container build` fetches the release's container.def and falls back to the
+# recipe in this checkout. That fallback only exists when this script runs from
+# inside an LLMFlux checkout: copied anywhere else (a mirror, a tarball),
+# REPO_ROOT resolves to some unrelated directory and the fallback `cp` fails
+# mid-install. Refuse up front instead, under --dry-run too.
+if (( MODULE_ONLY == 0 )) && [[ "$CONTAINER_MODE" == build ]] && [[ ! -f "$REPO_CONTAINER_DEF" ]]; then
+    err "--container build needs this kit to run from an LLMFlux checkout, but ${REPO_CONTAINER_DEF} does not exist (resolved REPO_ROOT=${REPO_ROOT}). Run infra/delta/bin/install-llmflux.sh from a checkout, or use --container link:<version> to reuse an existing image."
+fi
+
 # A --force reinstall deletes the container image before rebuilding. Another
 # version may SYMLINK its llm_processor.sif at this one — that is exactly what
 # `--container link:PREV` creates, and it is the normal case (e.g.
