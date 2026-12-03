@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-03
+
 ### Added
 
 - `llmflux clean` and `llmflux remove`, to reclaim disk space. `clean` empties
