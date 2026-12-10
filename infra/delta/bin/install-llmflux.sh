@@ -1,17 +1,19 @@
 #!/usr/bin/bash
-# install-llmflux.sh — one-shot LLMFlux install into the /sw/llmhub LLMHub root.
+# install-llmflux.sh — LLMFlux install into the /sw/llmhub LLMHub root.
 #
-# Run ONCE per version, as the service user, under impersonation:
+# Run ONCE per version, from an LLMFlux checkout, as the service user under
+# impersonation; validate, then move the default with --module-only (README):
 #
 #     /sw/admin/scripts/impersonate svcdeltallmhub
-#     cd /projects/bfmz/svcdeltallmhub/llmflux-deploy
-#     bash scripts/install-llmflux.sh --version <V>
+#     cd <an LLMFlux checkout>
+#     bash infra/delta/bin/install-llmflux.sh --version <V> --no-default
 #     exit
 #
 # End-to-end (LLMFlux#97/#101): fresh per-version conda env (envs/<V>) + the
 # standard niceties (Jupyter/data-science) + setup-kernel + the llmflux pip
-# package, then build/symlink the container, deploy the Lmod module as the new
-# default, and set permissions. Old versions are left untouched.
+# package, then build/symlink the container, deploy the Lmod module (as the new
+# default unless --no-default), and set permissions. Old versions are left
+# untouched.
 #
 # The target system (Delta/DeltaAI) is auto-detected from the host arch; pass
 # --system only to preview the OTHER system under --dry-run.
