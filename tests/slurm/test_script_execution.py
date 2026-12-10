@@ -417,3 +417,48 @@ class TestMultiNodeLauncher(unittest.TestCase):
             )
             self.assertNotEqual(rc, 0, "stale files must not satisfy the barrier")
             self.assertIn("0 of 2 ranks started", out)
+
+
+@unittest.skipIf(BASH is None, "bash not available")
+class TestVllmHostIp(unittest.TestCase):
+    """The VLLM_HOST_IP a single-node vLLM container is handed. On one GPU the
+    script pins loopback: vLLM's single-process executor otherwise puts its
+    store on the default-route address, which a DeltaAI node cannot reach from
+    itself. A user's value wins and an empty one turns the pin off (vLLM's Ray
+    backends need it off). With several GPUs nothing is pinned."""
+
+    # Records what the container would see, then behaves like the default stub.
+    APPTAINER = """#!/bin/bash
+echo "apptainer-env host_ip=${APPTAINERENV_VLLM_HOST_IP-<unset>}" >> "$STUB_LOG"
+if [ "${STUB_SERVER_MODE:-stay}" = "die" ]; then exit 1; fi
+exec /bin/sleep 120 >/dev/null 2>&1 </dev/null
+"""
+
+    def _seen(self, mode, gpus, preset):
+        with mock.patch.dict(_STUBS, {"apptainer": self.APPTAINER}), mock.patch.dict(os.environ):
+            # Sandbox copies os.environ: a value in the test runner's own shell
+            # would otherwise leak into the "unset" case.
+            os.environ.pop("APPTAINERENV_VLLM_HOST_IP", None)
+            with Sandbox() as sb:
+                text = build_text("vllm", mode, gpus_per_node=gpus)
+                # The server stub exits right after recording and is never
+                # ready, so the script waits for it to die before cleaning up:
+                # the record always lands, in either mode.
+                env = dict(STUB_SERVER_MODE="die", STUB_CURL_READY_AFTER=10**9,
+                           HOME=str(sb.root / "home"))
+                if preset is not None:
+                    env["APPTAINERENV_VLLM_HOST_IP"] = preset
+                sb.run(text, **env)
+                return [c for c in sb.calls() if c.startswith("apptainer-env")]
+
+    def test_one_gpu_pins_loopback_unless_the_user_set_it(self):
+        for mode in ("batch", "serve"):
+            for preset, expected in ((None, "127.0.0.1"), ("", ""), ("10.1.2.3", "10.1.2.3")):
+                with self.subTest(mode=mode, preset=preset):
+                    self.assertEqual(self._seen(mode, "1", preset),
+                                     [f"apptainer-env host_ip={expected}"])
+
+    def test_several_gpus_are_not_pinned(self):
+        for mode in ("batch", "serve"):
+            with self.subTest(mode=mode):
+                self.assertEqual(self._seen(mode, "2", None), ["apptainer-env host_ip=<unset>"])

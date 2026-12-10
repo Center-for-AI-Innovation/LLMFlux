@@ -114,11 +114,23 @@ def create_vllm_batch_script(
             "pkill -f \"vllm serve\" || true' EXIT TERM INT",
             "",
         ] if mode == "serve" else []),
-        # nodes > 1 replaces the single-node exec with an SPMD srun step; at
-        # nodes == 1 the lines below are emitted unchanged, so single-node users
-        # see a byte-identical script.
+        # nodes > 1 replaces the single-node exec with an SPMD srun step, which
+        # pins VLLM_HOST_IP per rank itself; at nodes == 1 the lines below run.
         *(multinode.preamble(nodes, gpus_per_node, mode) if int(nodes) > 1 else []),
         *(multinode.launch() if int(nodes) > 1 else [
+            # On one GPU, vLLM's single-process executor gives its distributed
+            # store the address of the default-route interface. On NCSA DeltaAI
+            # that is a hsnN.561 VLAN address the node cannot reach from
+            # itself, so engine start hangs in c10d connect retries until the
+            # readiness wait gives up. With several GPUs LLMFlux sets
+            # tensor-parallel size to the GPU count, and the multiprocess
+            # executor it gets already uses loopback. --cleanenv passes only
+            # APPTAINERENV_*: a value the user exported wins, and an empty one
+            # turns the pin off, which vLLM's Ray backends need (Ray names its
+            # node by the routed address, not by VLLM_HOST_IP).
+            *([
+                "export APPTAINERENV_VLLM_HOST_IP=\"${APPTAINERENV_VLLM_HOST_IP-127.0.0.1}\"",
+            ] if int(gpus_per_node) == 1 else []),
             "VERBOSE=1 apptainer exec --nv --cleanenv \\",
             "    --bind \"$APPTAINER_BIND_PATHS\" \\",
             "    ${CONTAINERS_DIR}/llm_processor.sif \\",
