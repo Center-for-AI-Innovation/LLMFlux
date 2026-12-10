@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A single-GPU vLLM job no longer hangs at engine start on NCSA DeltaAI. vLLM
+  gave its distributed store the address of the node's default-route interface,
+  a VLAN address the node cannot reach from itself, so it retried the
+  connection until the readiness wait gave up with "Server failed to load!".
+  A one-node, one-GPU job script now sets `VLLM_HOST_IP` to `127.0.0.1` unless
+  you exported `APPTAINERENV_VLLM_HOST_IP` yourself; export it empty to turn
+  this off, which vLLM's Ray backends need. Jobs with several GPUs or several
+  nodes are unchanged.
 - Batch requests send every `body` field to the engine. Only `messages`,
   `temperature`, `max_tokens`, `top_p` and `stop` were sent, so
   `response_format`, `seed`, `n`, `logprobs`, `tools` and vLLM's
